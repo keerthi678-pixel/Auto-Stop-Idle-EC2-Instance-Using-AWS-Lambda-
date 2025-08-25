@@ -1,0 +1,65 @@
+import boto3 
+
+from datetime import datetime, timedelta 
+
+ec2 = boto3.client('ec2') 
+
+cloudwatch = boto3.client('cloudwatch') 
+
+INSTANCE_ID = 'i-0284b66be92a2abee'   
+
+THRESHOLD = 5.0   
+
+IDLE_TIME_MINUTES = 30 
+
+def lambda_handler(event, context): 
+
+    end_time = datetime.utcnow() 
+
+    start_time = end_time - timedelta(minutes=IDLE_TIME_MINUTES) 
+
+    response = cloudwatch.get_metric_statistics( 
+
+        Namespace='AWS/EC2', 
+
+        MetricName='CPUUtilization', 
+
+        Dimensions=[ 
+
+            {'Name': 'InstanceId', 'Value': INSTANCE_ID} 
+
+        ], 
+
+        StartTime=start_time, 
+
+        EndTime=end_time, 
+
+        Period=300, 
+
+        Statistics=['Average'] 
+
+    ) 
+
+    datapoints = response['Datapoints'] 
+
+    if not datapoints: 
+
+        print(f"No CPU data available for instance {INSTANCE_ID}") 
+
+        return 
+
+    avg_cpu = sum(dp['Average'] for dp in datapoints) / len(datapoints) 
+
+    print(f"Average CPU utilization for last {IDLE_TIME_MINUTES} mins: {avg_cpu:.2f}%") 
+
+    if avg_cpu < THRESHOLD: 
+
+        print(f"CPU utilization is low. Stopping instance {INSTANCE_ID}") 
+
+        ec2.stop_instances(InstanceIds=[INSTANCE_ID]) 
+
+    else: 
+
+        print(f"CPU utilization is above threshold. Instance {INSTANCE_ID} stays running.") 
+
+ 
